@@ -40,9 +40,9 @@ const CAMPOS_VISIBILIDAD = [
   { key: "notas", label: "Notas" },
 ];
 
-// Zonas fijas A-M (Fase 6): se corresponden con el mapa de zonas que el
+// Zonas fijas A-N (Fase 6): se corresponden con el mapa de zonas que el
 // cliente tiene subido. "X" es "sin zona concreta" y siempre es una opcion.
-const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N"];
 
 // Horas en pasos de 15 minutos: "00:00" .. "23:45"
 const HORAS_15MIN = Array.from({ length: 96 }, (_, i) => {

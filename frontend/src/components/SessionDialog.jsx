@@ -40,9 +40,9 @@ const CAMPOS_VISIBILIDAD = [
   { key: "notas", label: "Notas" },
 ];
 
-// Zonas fijas A-M (Fase 6): se corresponden con el mapa de zonas que el
+// Zonas fijas A-N (Fase 6): se corresponden con el mapa de zonas que el
 // cliente tiene subido. "X" es "sin zona concreta" y siempre es una opcion.
-const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N"];
 
 // Horas en pasos de 15 minutos: "00:00" .. "23:45"
 const HORAS_15MIN = Array.from({ length: 96 }, (_, i) => {
@@ -315,7 +315,7 @@ const SessionDialog = ({ open, onOpenChange, workOrderId, session, usaZonas, cli
 
   // Texto libre de zona por tarea (ej. "junto a los cipreses"). Se guarda
   // en la misma lista con el prefijo "texto:" para convivir con las
-  // letras A-M sin necesidad de cambiar el modelo del backend.
+  // letras A-N sin necesidad de cambiar el modelo del backend.
   // Importante: NO se hace trim() aqui - si se recorta en cada tecla, el
   // espacio final se borra al instante y parece que la barra espaciadora
   // no funciona. El recorte se hace al guardar la sesion.
@@ -332,7 +332,7 @@ const SessionDialog = ({ open, onOpenChange, workOrderId, session, usaZonas, cli
   };
 
   // Al guardar: recorta el texto libre de las zonas y descarta el que
-  // quede vacio tras recortar. Las letras A-M / X se dejan igual.
+  // quede vacio tras recortar. Las letras A-N / X se dejan igual.
   const limpiarZonas = (zonas) => {
     if (!zonas) return zonas;
     return zonas
@@ -787,7 +787,7 @@ const SessionDialog = ({ open, onOpenChange, workOrderId, session, usaZonas, cli
           </div>
 
           {/* Zona por tarea: en rejilla (usaZonas) o en parte puntual.
-              Letras A-M del mapa del cliente + texto libre por tarea. */}
+              Letras A-N del mapa del cliente + texto libre por tarea. */}
           {tareasIds.length > 0 && (() => {
             const mostrarLetras = usaZonas || clienteTieneMapaZonas;
             return (

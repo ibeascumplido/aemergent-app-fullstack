@@ -486,7 +486,7 @@ const ClientsPage = () => {
             <div className="space-y-1.5">
               <Label>Mapa de zonas (opcional)</Label>
               <p className="text-xs text-slate-400 -mt-1">
-                Si este cliente usa partes con zonas (A-M), sube aquí el plano para que
+                Si este cliente usa partes con zonas (A-N), sube aquí el plano para que
                 operarios y cliente sepan a qué corresponde cada letra.
               </p>
               {form.mapa_zonas_url && (

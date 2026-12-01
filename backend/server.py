@@ -1978,7 +1978,7 @@ class ClientBase(BaseModel):
     mapa_zonas_url: Optional[str] = Field(
         None,
         description="Data-URI base64 (entrada) o URL de Cloudinary (salida) del plano de zonas "
-        "del cliente (Fase 6). Las letras A-M de las tareas por zona se corresponden con este mapa.",
+        "del cliente (Fase 6). Las letras A-N de las tareas por zona se corresponden con este mapa.",
     )
     notas: Optional[str] = Field("", max_length=2000)
 
@@ -5912,7 +5912,7 @@ class WorkOrderBase(BaseModel):
     usa_zonas: bool = Field(
         False,
         description="Si esta activo, las tareas de cada sesion se pueden asociar a una zona "
-        "(letras A-M, o X para 'sin zona concreta'). Se elige al crear el parte; no todos los "
+        "(letras A-N, o X para 'sin zona concreta'). Se elige al crear el parte; no todos los "
         "partes lo necesitan, es opcional caso por caso.",
     )
     mes_rejilla: Optional[str] = Field(
@@ -8306,7 +8306,7 @@ async def rejilla_desde_foto(
         logger.error("Error leyendo la foto del parte", exc_info=True)
         raise HTTPException(status_code=502, detail="No se pudo leer la foto, prueba con otra más nítida") from e
 
-    letras_validas = set("ABCDEFGHIJKLM")
+    letras_validas = set("ABCDEFGHIJKLMN")
     celdas = []
     for c in bruto.get("celdas", []):
         if c.get("tarea_id") not in ids_tarea or c.get("fecha") not in dias_set:

@@ -704,7 +704,7 @@ const ClientDetailPage = () => {
                   Usar zonas del jardín
                 </Label>
                 <p className="text-xs text-slate-400">
-                  Cada tarea de las sesiones se podrá asociar a una zona (A-M) o marcar sin
+                  Cada tarea de las sesiones se podrá asociar a una zona (A-N) o marcar sin
                   zona concreta. Actívalo solo si este parte lo necesita.
                 </p>
               </div>

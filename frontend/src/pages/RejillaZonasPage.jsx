@@ -23,7 +23,7 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 // Mismas letras fijas que en SessionDialog (Fase 6): se corresponden con
 // el mapa de zonas que el cliente tiene subido.
-const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+const ZONA_LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N"];
 const MAX_ZONAS_POR_CELDA = 3;
 
 const DIAS_SEMANA_CORTO = ["L", "M", "X", "J", "V", "S", "D"];
@@ -391,7 +391,7 @@ const RejillaZonasPage = () => {
 
       <p className="text-xs text-slate-400 mb-3">
         Clica una celda: se abre un desplegable rápido justo ahí para marcar hasta{" "}
-        {MAX_ZONAS_POR_CELDA} zonas (A-M) o "X". Cada clic se guarda al momento.
+        {MAX_ZONAS_POR_CELDA} zonas (A-N) o "X". Cada clic se guarda al momento.
       </p>
 
       <div className="border border-slate-200 rounded-lg overflow-auto max-w-full">
