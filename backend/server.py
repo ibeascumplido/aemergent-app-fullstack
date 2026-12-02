@@ -11524,6 +11524,81 @@ def _generar_informe_tala_docx(datos: dict, fotos: list, plano: Optional[str]) -
     return buf.getvalue()
 
 
+_ETIQUETAS_INFORME_TALA = {
+    "lugar": "Lugar / nombre del centro (título del informe)",
+    "solicitante_nombre": "Nombre y apellidos o razón social del solicitante", "solicitante_dni": "DNI / NIE / CIF",
+    "solicitante_direccion": "Dirección postal del solicitante", "telefono": "Teléfono de contacto", "email": "Correo electrónico",
+    "direccion_terreno": "Dirección del terreno o parcela", "ref_catastral": "Referencia catastral",
+    "tipo_suelo": "Tipo de suelo (Urbano / Rústico)",
+    "especie_cientifica": "Especie, nombre científico", "especie_comun": "Especie, nombre común",
+    "altura": "Altura aproximada en metros (solo número)", "diametro": "Diámetro a 1,30 m en cm (solo número)",
+    "antiguedad": "Antigüedad estimada en años (solo número)", "estado_fito": "Estado fitosanitario (descripción)",
+    "peligro_caida": "Motivo de tala: peligro de caída (describir el riesgo)",
+    "interferencia": "Motivo de tala: interferencia con infraestructuras",
+    "obras": "Motivo de tala: obras o proyectos urbanísticos",
+    "ubicacion_entorno": "Ubicación y entorno del ejemplar", "follaje": "Estado general del follaje",
+    "ramas": "Estado de las ramas", "tronco_danos": "Daños visibles en el tronco",
+    "infecciones": "Infecciones potenciales en el tronco", "raices": "Factores ambientales / estado del suelo y raíces",
+    "falta_agua": "Causa: falta de agua o nutrientes", "compactacion": "Causa: compactación del suelo",
+    "plagas": "Causa: plagas", "hongos": "Causa: enfermedades fúngicas", "dano_mecanico": "Causa: daño mecánico",
+    "nivel_riesgo": "Nivel de riesgo (elevado, medio, bajo…)", "motivo_riesgo": "Motivo del nivel de riesgo",
+    "riesgo_caida": "Valoración del peligro de caída", "proximidad": "Proximidad a infraestructuras o zonas transitadas",
+    "recom_tala": "Recomendación sobre la tala (inmediata / programada y por qué)",
+    "recom_suelo": "Recomendación de análisis del suelo", "recom_sustitucion": "Recomendación de sustitución del árbol (especie)",
+    "conclusion": "Conclusión sobre el estado del ejemplar",
+    "justificacion_final": "Justificación final de la tala y, si procede, recomendación de replantación",
+}
+
+
+class InformeTalaNotasIn(BaseModel):
+    notas: str = Field(min_length=3, max_length=12000)
+
+
+@api_router.post("/admin/tramites/informe-tala/desde-notas")
+async def tramites_informe_tala_desde_notas(payload: InformeTalaNotasIn, _: dict = Depends(require_admin)):
+    if not ANTHROPIC_API_KEY:
+        raise HTTPException(status_code=503, detail="Falta configurar ANTHROPIC_API_KEY en el servidor")
+    lista = "\n".join(f'- "{k}": {v}' for k, v in _ETIQUETAS_INFORME_TALA.items())
+    instrucciones = (
+        "Eres técnico en arboricultura y redactas un informe técnico para solicitar licencia de tala en el "
+        "Ayuntamiento. El responsable te da unas NOTAS en lenguaje coloquial sobre un árbol. Reparte la "
+        "información de las notas entre los campos del informe.\n\n"
+        "REGLAS ESTRICTAS:\n"
+        "1. Usa SOLO lo que digan las notas. No inventes, no supongas ni completes datos (DNI, teléfono, "
+        "referencia catastral, medidas, especie, etc.). Si un campo no está en las notas, devuélvelo como "
+        "cadena vacía \"\".\n"
+        "2. Los campos de texto descriptivo (estado, ramas, tronco, motivos, recomendaciones, conclusión…) "
+        "redáctalos en español técnico y formal, en tercera persona, de forma breve, SIN añadir hechos nuevos "
+        "que no estén en las notas. Los datos puntuales (nombre, DNI, teléfono, email, referencia, altura, "
+        "diámetro, antigüedad) cópialos tal cual; altura, diámetro y antigüedad solo el número.\n"
+        "3. Si las notas apuntan claramente a una conclusión (p. ej. 'está podrido por dentro y se puede "
+        "caer'), puedes reflejarla en los campos de motivo/riesgo/conclusión, pero sin exagerar.\n"
+        "4. Si las notas incluyen la especie en nombre común y no el científico (o al revés), rellena solo "
+        "el que aparezca; el otro déjalo vacío.\n\n"
+        f"Campos disponibles (clave: significado):\n{lista}\n\n"
+        "Devuelve SOLO un JSON plano {\"clave\": \"valor\", ...} con todas las claves anteriores, sin texto fuera.\n\n"
+        f"NOTAS:\n{payload.notas}"
+    )
+    cuerpo = {"model": ANTHROPIC_MODEL, "max_tokens": 4000,
+              "messages": [{"role": "user", "content": instrucciones}]}
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as http:
+            resp = await http.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                json=cuerpo)
+        if resp.status_code >= 400:
+            logger.error("Anthropic API %s: %s", resp.status_code, resp.text[:500])
+        resp.raise_for_status()
+        texto = "".join(b.get("text", "") for b in resp.json().get("content", []) if b.get("type") == "text")
+        bruto = _extraer_json(texto)
+    except Exception as ex:
+        logger.error("Error interpretando notas del informe de tala", exc_info=True)
+        raise HTTPException(status_code=502, detail="No se pudieron interpretar las notas, inténtalo de nuevo") from ex
+    datos = {k: str(v).strip() for k, v in bruto.items() if k in _CAMPOS_INFORME_TALA and v not in (None, "") and str(v).strip()}
+    return {"datos": datos, "rellenados": len(datos), "total": len(_ETIQUETAS_INFORME_TALA)}
+
+
 @api_router.post("/admin/tramites/expedientes/{exp_id}/informe-tala")
 async def tramites_generar_informe_tala(exp_id: str, payload: InformeTalaIn, _: dict = Depends(require_admin)):
     e = await db.tramite_expedientes.find_one({"id": exp_id})

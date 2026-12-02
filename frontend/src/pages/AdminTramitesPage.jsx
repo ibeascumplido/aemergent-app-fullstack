@@ -72,6 +72,20 @@ const InformeTala = ({ exp, onCerrar }) => {
   const [fotos, setFotos] = useState([]);
   const [plano, setPlano] = useState(null);
   const [gen, setGen] = useState(false);
+  const [notas, setNotas] = useState("");
+  const [interpretando, setInterpretando] = useState(false);
+
+  const desdeNotas = async () => {
+    if (notas.trim().length < 10) return toast.error("Escribe unas notas sobre el árbol");
+    setInterpretando(true);
+    try {
+      const r = await axios.post(`${API}/admin/tramites/informe-tala/desde-notas`, { notas });
+      const nuevos = r.data.datos || {};
+      setD((prev) => ({ ...prev, ...nuevos }));
+      toast.success(`Rellenados ${r.data.rellenados} campos. Revisa los apartados antes de generar; los vacíos quedan en blanco.`);
+    } catch (x) { toast.error(err(x, "No se pudieron interpretar las notas")); }
+    finally { setInterpretando(false); }
+  };
 
   const addFotos = async (ev) => {
     const fs = [...(ev.target.files || [])];
@@ -104,6 +118,13 @@ const InformeTala = ({ exp, onCerrar }) => {
         <div className="flex items-center">
           <p className="font-semibold text-slate-900 flex-1">Rellenar informe de tala</p>
           <button onClick={onCerrar} className="text-slate-400 hover:text-slate-800"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-2">
+          <p className="text-sm font-medium text-slate-900">Rellenar desde mis notas</p>
+          <p className="text-xs text-slate-600">Cuéntalo como quieras (especie, medidas, qué le pasa, por qué se tala, quién solicita…). Se reparte en los apartados; lo que no digas queda en blanco. Las fotos y el plano los subes abajo.</p>
+          <Textarea rows={6} value={notas} onChange={(x) => setNotas(x.target.value)}
+            placeholder="Ej.: Pino piñonero de unos 18 m y 60 cm de diámetro, en el jardín del colegio X. Tiene la copa seca, hongos en la base y se inclina hacia el edificio. Solicita la comunidad de propietarios…" />
+          <Button size="sm" onClick={desdeNotas} disabled={interpretando}>{interpretando ? "Interpretando…" : "Rellenar apartados con las notas"}</Button>
         </div>
         <p className="text-xs text-slate-500">Rellena lo que tengas; lo que dejes vacío saldrá como [CAMPO] para completar en Word. Se guarda lo escrito.</p>
         {GRUPOS_INFORME.map(([titulo, campos]) => (
