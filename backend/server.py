@@ -12268,6 +12268,99 @@ async def saldo_historial(user_id: str, _: dict = Depends(require_admin)):
     return {"user_id": user_id, "name": u.get("name", ""), "anios": filas}
 
 
+# =====================================================================
+# ESTRUCTURA DE LA EMPRESA (horas por jardín, operarios, obras) - solo admin
+# =====================================================================
+
+def _estructura_inicial_2026() -> dict:
+    """Datos del Excel 'Estructura 2026' (cálculo semanal)."""
+    def u():
+        return str(uuid.uuid4())
+    ops = {n: u() for n in ["Manuel", "Pedro", "Beatriz", "Paula", "Carlos", "Vanesa", "Juanmi", "Paco"]}
+    operarios = [{"id": i, "nombre": n, "user_id": "", "horas_contrato": 37.5,
+                  "nota": "Hasta 16 enero 2027" if n == "Paco" else ""} for n, i in ops.items()]
+    grupos, asig = [], []
+
+    def grupo(nombre, tipo, centros):
+        g = {"id": u(), "nombre": nombre, "tipo": tipo, "centros": []}
+        for n, h, nota, cuenta in centros:
+            c = {"id": u(), "nombre": n, "horas": h, "cuenta": cuenta, "nota": nota}
+            g["centros"].append(c)
+        grupos.append(g)
+        return g
+
+    def asigna(owner, owner_id, op, horas, nota=""):
+        asig.append({"id": u(), "owner": owner, "owner_id": owner_id, "operario_id": ops[op], "horas": horas, "nota": nota})
+
+    g = grupo("Fijo", "fijo", [
+        ("Alegra", 0, "", True), ("Sede Sanitas", 37.5, "", True),
+        ("GALP", 17, "Se hace una media y salen 46,7 h mensuales de servicio. Se añade 1 h por día en desplazamiento y gestión de residuos. Total: 67,7 h/mes (17 h semanales).", True),
+        ("H. Torrejón", 37.5, "", True), ("Zarzuela", 30, "", True), ("Rozas", 37.5, "", True),
+        ("Ikea Alcorcón", 22.5, "", True), ("Moraleja", 15, "", True)])
+    c = {x["nombre"]: x["id"] for x in g["centros"]}
+    asigna("c", c["Sede Sanitas"], "Manuel", 37.5)
+    asigna("c", c["GALP"], "Pedro", 17)
+    asigna("c", c["H. Torrejón"], "Pedro", 20.5)
+    asigna("c", c["Zarzuela"], "Beatriz", 30)
+    asigna("c", c["Rozas"], "Paula", 37.5)
+    asigna("c", c["Ikea Alcorcón"], "Carlos", 22.5)
+    asigna("c", c["Moraleja"], "Carlos", 7.5)
+    asigna("c", c["Moraleja"], "Beatriz", 7.5)
+    g = grupo("Puesto Vanesa", "ruta", [
+        ("Leroy Merlin", 6, "7,5 durante 7 meses (abril-octubre) y 4 semanal (nov-marzo)", True),
+        ("Iberdrola", 6, "A2 plaza interior (2 h). Calle Alcalá interior (4 h)", True),
+        ("Gestión riegos", 5, "", True), ("Loewe Getafe", 0, "", True),
+        ("Logística", 4, "", True), ("Desplazamiento", 4, "", True)])
+    asigna("g", g["id"], "Vanesa", 37.5)
+    g = grupo("Ruta", "ruta", [
+        ("Mil Costa Rica", 4, "", True), ("Clarins", 2, "", True), ("Cubierta Moraleja", 0.5, "", True),
+        ("Ikea Central", 2, "", True), ("Mil Alcobendas", 2, "", True), ("Ana de Austria", 2, "", True),
+        ("Antezana Alcalá", 4.4, "7 h durante 5 meses (mayo-septiembre), 5 semanal (abril y octubre) y 2 h semanales (nov-marzo)", True),
+        ("Logística (2.º equipo)", 4.5, "En el Excel no suma en el cálculo", False),
+        ("Desplazamiento (2.º equipo)", 4.5, "En el Excel no suma en el cálculo", False)])
+    asigna("g", g["id"], "Juanmi", 37.5)
+    asigna("g", g["id"], "Carlos", 7.5)
+    asigna("g", g["id"], "Paco", 37.5, "Hasta 16 enero 2027")
+    return {"grupos": grupos, "operarios": operarios, "asignaciones": asig,
+            "params": {"semanas": 52, "dias_permiso": 38, "dias_baja": 15, "dias_obras": 100,
+                       "horas_jornada": 7.5, "horas_dia_operario": 8, "num_operarios": None,
+                       "notas": "Obras: trabajos para ejecutar presupuestos extra a nuestro alcance (ej.: 2 operarios 50 jornadas al año). Este año ya llevamos aprox. 350 h."}}
+
+
+class EstructuraIn(BaseModel):
+    grupos: List[Dict[str, Any]] = []
+    operarios: List[Dict[str, Any]] = []
+    asignaciones: List[Dict[str, Any]] = []
+    params: Dict[str, Any] = {}
+
+
+@api_router.get("/admin/estructura/{year}")
+async def estructura_obtener(year: int, _: dict = Depends(require_admin)):
+    doc = await db.estructura.find_one({"year": year}, {"_id": 0})
+    if not doc:
+        if year == 2026:
+            base = _estructura_inicial_2026()
+        else:
+            prev = await db.estructura.find_one({"year": year - 1}, {"_id": 0})
+            base = ({k: prev[k] for k in ("grupos", "operarios", "asignaciones", "params")} if prev
+                    else {"grupos": [], "operarios": [], "asignaciones": [],
+                          "params": {"semanas": 52, "dias_permiso": 38, "dias_baja": 15, "dias_obras": 100,
+                                     "horas_jornada": 7.5, "horas_dia_operario": 8, "num_operarios": None, "notas": ""}})
+        doc = {"year": year, **base, "copiado_de": year - 1 if (year != 2026 and prev) else None,
+               "updated_at": datetime.now(timezone.utc).isoformat()}
+        await db.estructura.insert_one(dict(doc))
+    usuarios = [u.get("name", "") async for u in db.users.find({"status": UserStatus.APPROVED}, {"name": 1, "_id": 0})]
+    doc["usuarios"] = sorted([n for n in usuarios if n], key=str.lower)
+    return doc
+
+
+@api_router.put("/admin/estructura/{year}")
+async def estructura_guardar(year: int, payload: EstructuraIn, _: dict = Depends(require_admin)):
+    doc = {"year": year, **payload.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    await db.estructura.update_one({"year": year}, {"$set": doc}, upsert=True)
+    return {"ok": True, "updated_at": doc["updated_at"]}
+
+
 # Include the router in the main app
 app.include_router(api_router)
 

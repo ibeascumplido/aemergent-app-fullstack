@@ -23,6 +23,7 @@ import MiFormacionPage from "@/pages/MiFormacionPage";
 import AdminFormacionPage from "@/pages/AdminFormacionPage";
 import AdminTramitesPage from "@/pages/AdminTramitesPage";
 import AdminProveedoresPage from "@/pages/AdminProveedoresPage";
+import AdminEstructuraPage from "@/pages/AdminEstructuraPage";
 import AdminPrevencionPage from "@/pages/AdminPrevencionPage";
 import AdminFichajesPage from "@/pages/AdminFichajesPage";
 import PagosExtraPage from "@/pages/PagosExtraPage";
@@ -138,6 +139,11 @@ function App() {
               <Route path="prevencion" element={<PrevencionPage />} />
               <Route path="mi-formacion" element={<MiFormacionPage />} />
               <Route path="documentos-firma/:docId" element={<DocumentoFirmaPage />} />
+              <Route path="admin/estructura" element={
+                <ProtectedRoute requireAdmin>
+                  <AdminEstructuraPage />
+                </ProtectedRoute>
+              } />
               <Route path="admin/proveedores" element={
                 <ProtectedRoute requireAdmin>
                   <AdminProveedoresPage />
