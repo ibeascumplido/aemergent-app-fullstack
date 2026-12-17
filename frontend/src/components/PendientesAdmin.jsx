@@ -73,12 +73,12 @@ const PendientesAdmin = () => {
         </h2>
 
         <div className="space-y-2">
-          <Textarea rows={2} value={borrador} onChange={(e) => setBorrador(e.target.value)}
+          <Textarea rows={3} value={borrador} onChange={(e) => setBorrador(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); anadir(); } }}
             placeholder="Escribe o dicta lo que tengas pendiente. Puedes decir varias cosas seguidas y se separan en tareas." />
           <div className="flex items-center gap-2">
-            <BotonDictado onTexto={(t) => setBorrador((b) => (b ? b + " " : "") + t)} />
-            <Button size="sm" onClick={anadir} disabled={enviando || !borrador.trim()}>
+            <BotonDictado grande onTexto={(t) => setBorrador((b) => (b ? b + " " : "") + t)} />
+            <Button className="h-12 px-5 text-base" onClick={anadir} disabled={enviando || !borrador.trim()}>
               <Plus className="w-4 h-4 mr-1" />{enviando ? "Creando tareas…" : "Añadir"}
             </Button>
           </div>

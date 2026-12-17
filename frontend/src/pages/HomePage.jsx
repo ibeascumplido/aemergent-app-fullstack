@@ -17,7 +17,6 @@ import FirmaDocumentosFlow from "@/components/FirmaDocumentosFlow";
 import DashboardTileVisual from "@/components/DashboardTileVisual";
 import FichajeBoton from "@/components/FichajeBoton";
 import NotificacionesResumen from "@/components/NotificacionesResumen";
-import AccionesRapidas from "@/components/AccionesRapidas";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -129,11 +128,11 @@ const HomePage = () => {
         {!isPending && !isFacturacion && <FichajeBoton />}
       </div>
 
-      {/* Notificaciones + Acciones Rapidas: prioritario para el admin */}
+      {/* Notificaciones + Mis pendientes: prioritario para el admin */}
       {isAdmin && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <NotificacionesResumen />
-            <AccionesRapidas />
+            <PendientesAdmin />
           </div>
 )}
 
@@ -273,7 +272,6 @@ const HomePage = () => {
         </div>
       )}
 
-      {isAdmin && <PendientesAdmin />}
       {isAdmin && <TareasAdminWidget />}
 
       {/* Pending Approval Notice */}

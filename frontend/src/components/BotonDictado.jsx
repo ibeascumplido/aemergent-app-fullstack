@@ -8,7 +8,7 @@ import { toast } from "sonner";
 const SpeechRecognitionAPI =
   typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
-const BotonDictado = ({ onTexto, disabled = false, className = "" }) => {
+const BotonDictado = ({ onTexto, disabled = false, className = "", grande = false }) => {
   const [escuchando, setEscuchando] = useState(false);
   const [provisional, setProvisional] = useState("");
   const recRef = useRef(null);
@@ -61,14 +61,14 @@ const BotonDictado = ({ onTexto, disabled = false, className = "" }) => {
         type="button"
         onClick={escuchando ? parar : empezar}
         disabled={disabled}
-        className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition-colors disabled:opacity-50 ${
+        className={`inline-flex items-center gap-2 ${grande ? "px-5 py-3 text-base font-medium" : "px-3 py-2 text-sm"} rounded-lg border transition-colors disabled:opacity-50 ${
           escuchando
             ? "bg-red-500 text-white border-red-500 animate-pulse"
             : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
         }`}
         data-testid="boton-dictado"
       >
-        {escuchando ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+        {escuchando ? <Square className={grande ? "w-5 h-5" : "w-4 h-4"} /> : <Mic className={grande ? "w-5 h-5" : "w-4 h-4"} />}
         {escuchando ? "Parar dictado" : "Dictar"}
       </button>
       {escuchando && (
