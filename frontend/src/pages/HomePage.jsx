@@ -9,6 +9,7 @@ import axios from "axios";
 import FotosPendientesAviso from "@/components/FotosPendientesAviso";
 import TareasHoyWidget from "@/components/TareasHoyWidget";
 import TareasAdminWidget from "@/components/TareasAdminWidget";
+import PendientesAdmin from "@/components/PendientesAdmin";
 import FotoRapidaFlow from "@/components/FotoRapidaFlow";
 import ParteRapidoFlow from "@/components/ParteRapidoFlow";
 import SolicitudRopaFlow from "@/components/SolicitudRopaFlow";
@@ -272,6 +273,7 @@ const HomePage = () => {
         </div>
       )}
 
+      {isAdmin && <PendientesAdmin />}
       {isAdmin && <TareasAdminWidget />}
 
       {/* Pending Approval Notice */}

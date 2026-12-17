@@ -5,6 +5,7 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import re
+from zoneinfo import ZoneInfo
 import io
 import math
 import unicodedata
@@ -12359,6 +12360,123 @@ async def estructura_guardar(year: int, payload: EstructuraIn, _: dict = Depends
     doc = {"year": year, **payload.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
     await db.estructura.update_one({"year": year}, {"$set": doc}, upsert=True)
     return {"ok": True, "updated_at": doc["updated_at"]}
+
+
+# =====================================================================
+# PENDIENTES DEL ADMINISTRADOR (lista de tareas con check, por voz o texto)
+# =====================================================================
+
+class PendienteIn(BaseModel):
+    texto: str = Field(min_length=1, max_length=500)
+    fecha: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class PendientePatch(BaseModel):
+    texto: Optional[str] = Field(default=None, min_length=1, max_length=500)
+    hecha: Optional[bool] = None
+    fecha: Optional[str] = Field(default=None, max_length=10)
+
+
+class PendientesDesdeTexto(BaseModel):
+    texto: str = Field(min_length=2, max_length=8000)
+
+
+def _pend_out(d: dict) -> dict:
+    d = dict(d)
+    d.pop("_id", None)
+    d.pop("user_id", None)
+    return d
+
+
+def _dividir_pendientes_simple(texto: str) -> list:
+    partes = re.split(r"[\n;]+|(?<=[.!?])\s+", texto)
+    return [{"texto": p.strip(" -•*.\t"), "fecha": None} for p in partes if len(p.strip(" -•*.\t")) > 1]
+
+
+async def _dividir_pendientes(texto: str) -> list:
+    if not ANTHROPIC_API_KEY:
+        return _dividir_pendientes_simple(texto)
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    instrucciones = (
+        "Convierte este texto dictado o escrito por el responsable de una empresa de jardinería en una lista de "
+        "tareas pendientes. Separa cada cosa distinta que haya que hacer en una tarea corta, en infinitivo o "
+        "imperativo, en español, conservando nombres propios, lugares y datos (nº, cantidades) tal cual. No inventes "
+        "tareas ni detalles que no estén en el texto. Corrige solo errores evidentes de dictado. Si una tarea "
+        f"menciona una fecha límite (hoy es {hoy.isoformat()}, {['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][hoy.weekday()]}), "
+        "ponla en 'fecha' (YYYY-MM-DD); si no, null.\n"
+        'Devuelve SOLO JSON: {"tareas":[{"texto":"...","fecha":null}]}\n\nTEXTO:\n' + texto
+    )
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as http:
+            resp = await http.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                json={"model": ANTHROPIC_MODEL, "max_tokens": 2000, "messages": [{"role": "user", "content": instrucciones}]})
+        resp.raise_for_status()
+        bruto = _extraer_json("".join(b.get("text", "") for b in resp.json().get("content", []) if b.get("type") == "text"))
+        out = []
+        for t in bruto.get("tareas", []):
+            tx = str(t.get("texto", "")).strip()[:500]
+            fe = t.get("fecha")
+            if tx:
+                out.append({"texto": tx, "fecha": fe if isinstance(fe, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", fe) else None})
+        return out or _dividir_pendientes_simple(texto)
+    except Exception:
+        logger.warning("No se pudo dividir el dictado en tareas; se usa el método simple", exc_info=True)
+        return _dividir_pendientes_simple(texto)
+
+
+@api_router.get("/admin/pendientes")
+async def pendientes_listar(user: dict = Depends(require_admin)):
+    docs = await db.admin_pendientes.find({"user_id": user["user_id"]}).sort("created_at", 1).to_list(1000)
+    return [_pend_out(d) for d in docs]
+
+
+@api_router.post("/admin/pendientes")
+async def pendientes_crear(payload: PendienteIn, user: dict = Depends(require_admin)):
+    doc = {"id": str(uuid.uuid4()), "user_id": user["user_id"], "texto": payload.texto.strip(), "fecha": payload.fecha,
+           "hecha": False, "hecha_at": None, "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.admin_pendientes.insert_one(doc)
+    return _pend_out(doc)
+
+
+@api_router.post("/admin/pendientes/desde-texto")
+async def pendientes_desde_texto(payload: PendientesDesdeTexto, user: dict = Depends(require_admin)):
+    tareas = await _dividir_pendientes(payload.texto)
+    ahora = datetime.now(timezone.utc)
+    docs = [{"id": str(uuid.uuid4()), "user_id": user["user_id"], "texto": t["texto"], "fecha": t["fecha"], "hecha": False,
+             "hecha_at": None, "created_at": (ahora + timedelta(milliseconds=i)).isoformat()} for i, t in enumerate(tareas)]
+    if docs:
+        await db.admin_pendientes.insert_many([dict(d) for d in docs])
+    return [_pend_out(d) for d in docs]
+
+
+@api_router.patch("/admin/pendientes/{pend_id}")
+async def pendientes_editar(pend_id: str, payload: PendientePatch, user: dict = Depends(require_admin)):
+    cambios = {}
+    if payload.texto is not None:
+        cambios["texto"] = payload.texto.strip()
+    if payload.fecha is not None:
+        cambios["fecha"] = payload.fecha or None
+    if payload.hecha is not None:
+        cambios["hecha"] = payload.hecha
+        cambios["hecha_at"] = datetime.now(timezone.utc).isoformat() if payload.hecha else None
+    r = await db.admin_pendientes.update_one({"id": pend_id, "user_id": user["user_id"]}, {"$set": cambios})
+    if r.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
+    return _pend_out(await db.admin_pendientes.find_one({"id": pend_id}))
+
+
+@api_router.delete("/admin/pendientes/{pend_id}")
+async def pendientes_borrar(pend_id: str, user: dict = Depends(require_admin)):
+    await db.admin_pendientes.delete_one({"id": pend_id, "user_id": user["user_id"]})
+    return {"ok": True}
+
+
+@api_router.delete("/admin/pendientes-hechas")
+async def pendientes_borrar_hechas(user: dict = Depends(require_admin)):
+    r = await db.admin_pendientes.delete_many({"user_id": user["user_id"], "hecha": True})
+    return {"borradas": r.deleted_count}
 
 
 # Include the router in the main app
