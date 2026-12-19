@@ -47,6 +47,8 @@ export const calcularDestino = (notification) => {
       return data?.para_admin ? `/admin/users/${data.user_id}` : "/mi-formacion";
     case "curso_formacion":
       return "/mi-formacion";
+    case "presupuesto_caducado":
+      return data?.budget_id ? `/budgets/${data.budget_id}` : "/budgets";
     case "parte_sin_actividad":
       return data?.work_order_id ? `/work-orders/${data.work_order_id}` : "/work-orders";
     default:
@@ -99,6 +101,8 @@ export const getNotificationIcon = (type) => {
       return <AlertTriangle className="w-4 h-4 text-orange-500" />;
     case "aviso_formacion_caducidad":
       return <AlertTriangle className="w-4 h-4 text-amber-600" />;
+    case "presupuesto_caducado":
+      return <FileText className="w-4 h-4 text-red-500" />;
     case "curso_formacion":
       return <GraduationCap className="w-4 h-4 text-indigo-500" />;
     case "parte_sin_actividad":

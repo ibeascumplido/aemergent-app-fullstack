@@ -140,6 +140,7 @@ class NotificationType(str, Enum):
     PARTE_SIN_ACTIVIDAD = "parte_sin_actividad"
     AVISO_FORMACION_CADUCIDAD = "aviso_formacion_caducidad"
     CURSO_FORMACION = "curso_formacion"
+    PRESUPUESTO_CADUCADO = "presupuesto_caducado"
 
 # ============ EMAIL HELPER FUNCTIONS ============
 async def send_notification_email(to_email: str, subject: str, html_content: str):
@@ -583,6 +584,8 @@ class BudgetTemplateBase(BaseModel):
     solicitud_trabajo: Optional[str] = ""
     fecha_ejecucion: Optional[str] = ""
     estado_trabajo: EstadoTrabajo = EstadoTrabajo.PENDIENTE_EJECUTAR
+    # Dias de validez del presupuesto desde su fecha (None = 90, unos 3 meses).
+    validez_dias: Optional[int] = None
     # ----- Columnas Facturacion -----
     pedido_cliente: Optional[str] = ""
     factura_inicio: Optional[str] = ""
@@ -620,6 +623,7 @@ class BudgetTemplateUpdate(BaseModel):
     solicitud_trabajo: Optional[str] = None
     fecha_ejecucion: Optional[str] = None
     estado_trabajo: Optional[EstadoTrabajo] = None
+    validez_dias: Optional[int] = None
     pedido_cliente: Optional[str] = None
     factura_inicio: Optional[str] = None
     factura_proveedor: Optional[str] = None
@@ -12522,6 +12526,8 @@ DIAS_AVISO_REVISION_MEDICA = 7
 UMBRALES_AVISO_FORMACION = (60, 30, 7, 0)
 DIAS_AVISO_INCIDENCIA_ABIERTA = 7
 DIAS_AVISO_PARTE_SIN_ACTIVIDAD = 10
+DIAS_VALIDEZ_PRESUPUESTO = 90           # unos 3 meses
+DIAS_MAX_AVISO_PRESUPUESTO_CADUCADO = 30  # no avisa de los que caducaron hace mas (historico)
 
 
 async def _ya_avisado(clave: str) -> bool:
@@ -12732,6 +12738,35 @@ async def revisar_avisos_automaticos() -> int:
             data={"work_order_id": wo["id"]},
         )
         await _marcar_avisado(clave, "parte_inactivo", wo["id"])
+        enviados += 1
+
+    # --- Presupuestos enviados que han caducado sin respuesta ---------
+    async for b in db.budget_templates.find(
+        {"estado_trabajo": "enviado", "status": {"$nin": ["approved", "rejected"]}},
+        {"_id": 0, "id": 1, "budget_number": 1, "budget_date": 1, "cliente": 1, "titulo": 1, "validez_dias": 1, "total_con_iva": 1},
+    ):
+        try:
+            f0 = date.fromisoformat((b.get("budget_date") or "")[:10])
+        except ValueError:
+            continue
+        validez = b.get("validez_dias") or DIAS_VALIDEZ_PRESUPUESTO
+        caduca = f0 + timedelta(days=validez)
+        dias_pasados = (date.today() - caduca).days
+        if dias_pasados < 0 or dias_pasados > DIAS_MAX_AVISO_PRESUPUESTO_CADUCADO:
+            continue
+        clave = f"presupuesto_caducado:{b['id']}:{caduca.isoformat()}"
+        if await _ya_avisado(clave):
+            continue
+        quien = b.get("cliente") or "cliente"
+        await notify_admins(
+            notification_type=NotificationType.PRESUPUESTO_CADUCADO,
+            title=f"Presupuesto caducado: {b.get('budget_number', '')}",
+            message=(f"El presupuesto {b.get('budget_number', '')} de {quien}"
+                     f"{' (' + b['titulo'] + ')' if b.get('titulo') else ''} caducó el {caduca.strftime('%d/%m/%Y')}. "
+                     "Contacta con el cliente para saber si lo acepta o lo rechaza."),
+            data={"budget_id": b["id"]},
+        )
+        await _marcar_avisado(clave, "presupuesto_caducado", b["id"])
         enviados += 1
 
     if enviados:

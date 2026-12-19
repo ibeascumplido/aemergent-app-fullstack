@@ -59,6 +59,18 @@ const pedidoParConfig = {
 };
 const pedidoParOrder = ["ninguno", "enviado", "pendiente"];
 
+// ===== Caducidad: un presupuesto «Enviado» sin respuesta caduca a los 90 días (3 meses) =====
+const DIAS_VALIDEZ = 90;
+const diasCaducado = (b) => {
+  if (b.estado_trabajo !== "enviado" || b.status === "approved" || b.status === "rejected") return null;
+  const f = new Date(`${(b.budget_date || "").slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(f.getTime())) return null;
+  const caduca = new Date(f.getTime() + (b.validez_dias || DIAS_VALIDEZ) * 86400000);
+  const hoy = new Date(new Date().toDateString());
+  const d = Math.floor((hoy - caduca) / 86400000);
+  return d >= 0 ? d : null;
+};
+
 const BudgetsPage = () => {
   const navigate = useNavigate();
   const { isFacturacion } = useAuth();
@@ -69,6 +81,7 @@ const BudgetsPage = () => {
   const [selectedBudget, setSelectedBudget] = useState(null);
   // Columnas de facturación (azules) colapsadas por defecto
   const [showFacturacion, setShowFacturacion] = useState(false);
+  const [soloCaducados, setSoloCaducados] = useState(false);
 
   const fetchBudgets = async () => {
     try {
@@ -128,8 +141,10 @@ const BudgetsPage = () => {
     }
   };
 
+  const numCaducados = budgets.filter((b) => diasCaducado(b) !== null).length;
   const filteredBudgets = budgets.filter((b) => {
     const q = searchTerm.toLowerCase();
+    if (soloCaducados && diasCaducado(b) === null) return false;
     return (
       b.cliente?.toLowerCase().includes(q) ||
       b.budget_number?.toLowerCase().includes(q) ||
@@ -191,6 +206,14 @@ const BudgetsPage = () => {
             data-testid="search-input"
           />
         </div>
+        <Button
+          variant={soloCaducados ? "default" : "outline"}
+          onClick={() => setSoloCaducados((v) => !v)}
+          className={soloCaducados ? "bg-red-500 hover:bg-red-600 text-white" : "border-red-200 text-red-600 hover:bg-red-50"}
+          data-testid="filtro-caducados"
+        >
+          Caducados ({numCaducados})
+        </Button>
         <Button
           variant="outline"
           onClick={() => setShowFacturacion((v) => !v)}
@@ -259,6 +282,7 @@ const BudgetsPage = () => {
                       estadoTrabajoConfig.pendiente_ejecutar;
                     const par =
                       pedidoParConfig[b.pedido_par] || pedidoParConfig.ninguno;
+                    const cad = diasCaducado(b);
                     return (
                       <motion.tr
                         key={b.id}
@@ -335,8 +359,30 @@ const BudgetsPage = () => {
                                   {estadoTrabajoConfig[key].label}
                                 </DropdownMenuItem>
                               ))}
+                              {!isFacturacion && b.estado_trabajo === "enviado" && b.status !== "approved" && b.status !== "rejected" && (
+                                <>
+                                  <div className="border-t border-slate-100 my-1" />
+                                  <DropdownMenuItem onClick={() => patchBudget(b.id, { estado_trabajo: "pendiente_ejecutar", status: "approved" }, "Marcado como aceptado por el cliente")}>
+                                    Cliente aceptó
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => patchBudget(b.id, { status: "rejected" }, "Marcado como rechazado")}>
+                                    Cliente rechazó
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => patchBudget(b.id, { validez_dias: (b.validez_dias || DIAS_VALIDEZ) + 90 }, "Validez ampliada 3 meses")}>
+                                    Ampliar validez 3 meses
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
+                          {cad !== null && (
+                            <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700" title="Presupuesto enviado sin respuesta pasada su validez">
+                              Caducado{cad > 0 ? ` hace ${cad} d` : " hoy"}
+                            </span>
+                          )}
+                          {b.status === "rejected" && (
+                            <span className="ml-2 px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-600">Rechazado</span>
+                          )}
                         </td>
                         <td className={td}>{b.fecha_ejecucion || "-"}</td>
                         <td className={`${td} font-medium text-slate-900`}>
